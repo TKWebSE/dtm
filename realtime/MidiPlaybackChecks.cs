@@ -130,7 +130,8 @@ static class MidiPlaybackChecks {
             using var ui=new Studio(player);
             ui.PickMidiPath=()=>mid;
             ui.PickProjectPath=()=>path;
-            ui.Show(); Application.DoEvents();
+            ui.Show();
+            if(!ui.SideOpen) ui.ToggleSide(); Application.DoEvents();
             void Press(string text) {
                 var button=ui.Everything(ui).OfType<Button>().Single(x=>x.Text==text);
                 Check(button.Enabled && button.Visible && button.Right<=button.Parent.ClientSize.Width,"button");

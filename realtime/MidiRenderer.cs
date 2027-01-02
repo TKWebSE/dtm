@@ -42,7 +42,7 @@ sealed class MidiRenderer {
 
     void Start(ScheduledNote item) {
         var n=item.Note;
-        if(!synth.NoteOn(n.Pitch,n.Velocity,n.Channel))
+        if(!synth.NoteOn(n.Pitch,n.Velocity,n.Channel,item.Gain))
             throw new InvalidOperationException("MIDI voice admission failed");
     }
     public void Stop() {

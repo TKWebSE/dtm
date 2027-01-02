@@ -187,7 +187,7 @@ static class Dtm2 {
         model.ApplyMidi(tables,tempo,meter,skipped);
         var plan=model.Compile();
         Validate(plan,mix.Count);
-        if(model.Custom || !plan.Events.IsEmpty) mix.Plan=plan;
+        if(model.Custom || !model.Midi.Tracks.IsEmpty) mix.Plan=plan;
         return (mix,model);
     }
 

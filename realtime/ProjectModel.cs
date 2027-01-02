@@ -7,6 +7,7 @@ using Dtm.Editing;
 using Dtm.MidiDomain;
 
 readonly record struct ScheduledNote(int Id,Note Note,long Start,long End) {
+    public double Gain { get; init; }=1;
     public int Track { get; init; }
     public int TrackId { get; init; }
     public int NoteId { get; init; }
@@ -18,7 +19,7 @@ readonly record struct Source(int Channels,ImmutableArray<byte> Data) {
         BitConverter.ToInt16(Data.AsSpan(checked((int)(frame*2*Channels))+2*(channel%Channels),2));
 }
 readonly record struct Region(Clip Clip,int Track,Source Source);
-sealed record RenderSnapshot(long Frames,ImmutableArray<Region> Regions,ImmutableArray<ScheduledNote> Events,TempoMap Tempo);
+sealed record RenderSnapshot(long Frames,ImmutableArray<Region> Regions,ImmutableArray<ScheduledNote> Events,TempoMap Tempo,bool MidiSolo=false);
 
 // Only the editor mutates the timeline. Freeze source bytes once per session.
 sealed class ProjectModel {
@@ -61,7 +62,7 @@ sealed class ProjectModel {
         Meter=meter;
         SkippedMetaEvents=skipped;
     }
-    public RenderSnapshot PlanForMix() => Custom || Edited || Notes.Count!=0 ? Compile() : null;
+    public RenderSnapshot PlanForMix() => Custom || Edited || Midi.Tracks.Length!=0 ? Compile() : null;
     readonly Dictionary<string,Source> sources=new();
     readonly Dictionary<string,int> tracks=new();
     readonly int baseline;
@@ -111,6 +112,7 @@ sealed class ProjectModel {
 
         long length=Audio.Length;
         var events=ImmutableArray.CreateBuilder<ScheduledNote>();
+        bool solo=tables.Tracks.Any(t=>t.Solo);
         var trackIndex=tables.Tracks.Select((t,i)=>(t.Id,i)).ToDictionary(x=>x.Id,x=>x.i);
         var clipTracks=tables.Clips.ToDictionary(c=>c.Id,c=>c.TrackId);
         var until=new int[16,128];
@@ -123,14 +125,16 @@ sealed class ProjectModel {
             until[note.Channel,note.Pitch]=note.EndTick;
             var row=tables.Rows[index];
             int id=clipTracks[row.ClipId];
+            var lane=tables.Tracks[trackIndex[id]];
             long start=map.TickToFrame(note.StartTick);
             long end=Math.Max(checked(start+1),map.TickToFrame(note.EndTick));
             if(end>Audio.MaxEnd) throw new InvalidDataException("Note outside timeline");
             length=Math.Max(length,checked(end+MidiRenderer.Tail));
             events.Add(new ScheduledNote(events.Count,note,start,end) {
+                Gain=lane.Mute || (solo && !lane.Solo) ? 0 : lane.Gain/100.0,
                 Track=trackIndex[id],TrackId=id,NoteId=row.Id
             });
         }
-        return new RenderSnapshot(length,regions.ToImmutable(),events.ToImmutable(),map);
+        return new RenderSnapshot(length,regions.ToImmutable(),events.ToImmutable(),map,solo);
     }
 }
