@@ -109,7 +109,10 @@ sealed partial class Studio {
             if(e.Button!=MouseButtons.Left) return;
             Focus();
             if(e.X<Lanes.Header) { Pick(); return; }
-            var c=items.LastOrDefault(item=>BoundsOf(item).Contains(e.Location));
+            // Repeated clicks also reach clips fully covered by another clip.
+            var hits=items.Where(item=>BoundsOf(item).Contains(e.Location)).ToArray();
+            int previous=Array.FindIndex(hits,item=>item.Id==ui.selectedClip);
+            var c=hits.Length==0 ? default : hits[previous<=0 ? hits.Length-1 : previous-1];
             ui.SelectMidi(Id,c.Id);
             ui.Safe(()=>ui.Jump((int)Math.Min(Frame(e.X),ui.Locked?ui.mix.Frames:ui.seek.Maximum)));
             if(c.Id==0 || ui.Locked) return;

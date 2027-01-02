@@ -24,6 +24,7 @@ sealed partial class Studio {
 
     void ResetHistory() {
         selectedTrack=selectedClip=0;
+        clips.SelectedIndex=-1;
         undoStates.Clear(); redoStates.Clear();
         committed=CaptureState();
     }

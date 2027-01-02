@@ -453,8 +453,12 @@ sealed partial class Studio : Form {
     void UpdateInfo() {
         int bytes=0;
         foreach(var t in mix) bytes+=t.Audio.Length;
+        int totalTracks=mix.Count;
+#if M15
+        if(model!=null) totalTracks+=model.Midi.Tracks.Length;
+#endif
         projectInfo.Text=String.Format("{0}\n{1} トラック  ·  {2}  ·  {3:F1} / 64 MiB\n48 kHz  ·  16 bit PCM  ·  ステレオ出力",
-            Path.GetFileName(file)??"新規プロジェクト",mix.Count,Theme.Clock(mix.Frames),bytes/1048576.0);
+            Path.GetFileName(file)??"新規プロジェクト",totalTracks,Theme.Clock(mix.Frames),bytes/1048576.0);
 #if M15
         if(model!=null && selectedTrack!=0) {
             foreach(var t in model.Midi.Tracks) if(t.Id==selectedTrack) {

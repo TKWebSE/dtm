@@ -84,10 +84,14 @@ sealed partial class Studio {
     void RefreshChoices() {
         if(model==null) RebuildModel();
         RefreshMidi();
+        string current=(clips.SelectedItem as Choice)?.Item.Id;
         clips.Items.Clear();
         foreach(var c in model.Audio.Clips.OrderBy(x=>x.TrackId).ThenBy(x=>x.Start))
             clips.Items.Add(new Choice(c));
-        if(clips.Items.Count!=0) clips.SelectedIndex=0;
+        if(clips.Items.Count!=0) {
+            clips.SelectedItem=clips.Items.OfType<Choice>().FirstOrDefault(c=>c.Item.Id==current)
+                ?? clips.Items[0];
+        }
     }
     internal void Edit(string command) {
         if(Locked) return;

@@ -163,6 +163,12 @@ static class ArrangementChecks {
         for(int i=0;i<515;i++) Row().Muted.Checked=!Row().Muted.Checked;
         Check(ui.UndoDepth==512,"bounded history");
         ui.ResetMix(new Mix(),null);
+        for(int i=0;i<16;i++) Press("＋ MIDIトラック");
+        Check(!ui.Command("＋ MIDIトラック").Enabled && ui.ProjectState.Midi.Tracks.Length==16,
+            "UI channel limit");
+        Press("Undo");
+        Check(ui.Command("＋ MIDIトラック").Enabled,"UI channel release");
+        ui.ResetMix(new Mix(),null);
         ui.Close();
         Console.WriteLine("PASS arrangement UI, four bars, track controls, history, stopped edits and DTM2");
     }
