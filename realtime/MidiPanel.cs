@@ -12,11 +12,10 @@ sealed partial class Studio {
         var card=new Card("MIDI");
         var strip=card.Body;
         Styled.Combo(score);
-        ButtonFor(strip,"MIDI 読込",ImportMidi);
-        ButtonFor(strip,"MIDI 削除",()=>{
-            if(model.Notes.Count==0) return;
-            Stop();
-            if(MessageBox.Show(this,"MIDI ノートをすべて削除しますか？ 元に戻せません。",Theme.AppName,
+        midiImport=ButtonFor(strip,"MIDI 読込",ImportMidi);
+        midiClear=ButtonFor(strip,"MIDI 削除",()=>{
+            if(Locked || model.Midi.Tracks.IsEmpty) return;
+            if(MessageBox.Show(this,"MIDI トラック、クリップ、ノートをすべて削除しますか？ 元に戻す操作が可能です。",Theme.AppName,
                 MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
                 SetMidi(model.Tempo,Array.Empty<Note>(),model.Meter,model.SkippedMetaEvents);
         });
@@ -26,7 +25,7 @@ sealed partial class Studio {
     }
 
     void ImportMidi() {
-        Stop();
+        if(Locked) return;
         using var picker=new OpenFileDialog{Filter="SMF 0 (PPQ)|*.mid;*.midi"};
         string path;
         if(PickMidiPath!=null) path=PickMidiPath();
@@ -42,15 +41,17 @@ sealed partial class Studio {
         var smf=SmfReader.Read(bytes);
         var notes=smf.GetNotes();
         if(notes.Length==0) throw new InvalidDataException("ノートがありません。");
-        if(model.Notes.Count!=0 && MessageBox.Show(this,"現在のMIDIノートとテンポを置換しますか？ 元に戻せません。",
+        if(!model.Midi.Tracks.IsEmpty && MessageBox.Show(this,"現在のMIDIトラック、クリップ、ノートとテンポを置換しますか？ 元に戻す操作が可能です。",
             Theme.AppName,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes) return;
         SetMidi(smf.Tempo,notes,smf.Meter,smf.SkippedMetaEvents);
     }
 
     internal void SetMidi(TempoMap tempo,Note[] notes,Meter meter=null,int skipped=0) {
+        if(Locked) return;
         model.ReplaceMidi(tempo,notes,meter,skipped);
         mix.Plan=model.PlanForMix();
-        dirty=true;
+        CommitEdit();
+        selectedTrack=selectedClip=0;
         frame=0;
         RefreshTracks();
     }
@@ -61,7 +62,7 @@ sealed partial class Studio {
         try {
             score.Items.Clear();
             score.Items.Add($"{model.Meter.Numerator}/{model.Meter.Denominator}  |  メタ {model.SkippedMetaEvents} 件除外  |  {model.Notes.Count} 音  |  PPQ {model.Tempo.Ppq}");
-            score.Items.Add($"MIDI 1  |  テンポ {points.Length} 件  |  除外したメタ情報の内容は保存されません");
+            score.Items.Add($"MIDI {model.Midi.Tracks.Length} 本  |  テンポ {points.Length} 件  |  除外したメタ情報の内容は保存されません");
             for(int i=0;i<Math.Min(128,points.Length);i++)
                 score.Items.Add($"Tick {points[i].Tick}   {60000000.0/points[i].MicrosecondsPerQuarter:F2} BPM");
             for(int i=0;i<Math.Min(512,model.Notes.Count);i++) {

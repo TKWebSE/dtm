@@ -17,12 +17,14 @@ sealed partial class Studio {
     FlowLayoutPanel actions;
     internal bool ClipKeys => ActiveControl is not (ComboBox or NumericUpDown or TextBoxBase or Fader);
     void UpdateActions() {
-        bool ready=!player.Pending && clips.SelectedItem!=null;
+        bool ready=!Locked && clips.SelectedItem!=null;
         split.Enabled=trim.Enabled=move.Enabled=ready;
-        undo.Enabled=ready && model.Edited;
-        redo.Enabled=ready && model.Audio.RedoCount>0;
+        undo.Enabled=!Locked && undoStates.Count>0;
+        redo.Enabled=!Locked && redoStates.Count>0;
+        UpdateArrangement();
         foreach(Control b in actions.Controls)
-            if(b.Text=="＋ WAV") b.Enabled=!Arranged;
+            if(b.Text=="＋ WAV") b.Enabled=!Locked && !Arranged;
+            else if(b.Text is "新規" or "開く" or "保存" or "別名保存" or "WAV 出力") b.Enabled=!Locked;
     }
     void SetupEditor(FlowLayoutPanel bar) {
         actions=bar;
@@ -65,8 +67,12 @@ sealed partial class Studio {
         clips.SelectedIndex=0;
         Jump(3*48000);
         Edit("split");
+        var data=model.Midi.AddTrack("MIDI 1").AddClip(1,0,BarTicks*4);
+        for(int i=0;i<8;i++) data=data.AddNote(1,i*BarTicks/2,BarTicks/4,69,80);
+        ChangeMidi(data,1,1);
     }
     void RequirePlain() {
+        if(Locked) throw new InvalidOperationException("停止してから編集してください");
         if(Arranged) throw new InvalidOperationException("配置のあるプロジェクトでは素材を追加・削除できません。");
     }
     void RebuildModel() {
@@ -78,18 +84,21 @@ sealed partial class Studio {
     void RefreshChoices() {
         if(model==null) RebuildModel();
         RefreshMidi();
+        string current=(clips.SelectedItem as Choice)?.Item.Id;
         clips.Items.Clear();
         foreach(var c in model.Audio.Clips.OrderBy(x=>x.TrackId).ThenBy(x=>x.Start))
             clips.Items.Add(new Choice(c));
-        if(clips.Items.Count!=0) clips.SelectedIndex=0;
+        if(clips.Items.Count!=0) {
+            clips.SelectedItem=clips.Items.OfType<Choice>().FirstOrDefault(c=>c.Item.Id==current)
+                ?? clips.Items[0];
+        }
     }
     internal void Edit(string command) {
-        if(player.Pending || clips.SelectedItem is not Choice choice) return;
-        Stop();
+        if(Locked) return;
+        if(command is "undo" or "redo") { RestoreEdit(command=="undo"); return; }
+        if(clips.SelectedItem is not Choice choice) return;
         var c=choice.Item;
         var timeline=model.Audio;
-        if(command!="undo" && command!="redo" && timeline.UndoCount>=Timeline.MaxHistory)
-            throw new InvalidOperationException("履歴の上限です。先に元に戻してください。");
         string selected=c.Id;
         switch(command) {
             case "split":
@@ -108,12 +117,10 @@ sealed partial class Studio {
                 if(frame==c.Start) return;
                 timeline.Move(c.Id,c.TrackId,frame);
                 break;
-            case "undo": if(!model.Undo()) return; break;
-            case "redo": if(!timeline.Redo()) return; break;
             default: throw new ArgumentException(nameof(command));
         }
         mix.Plan=model.PlanForMix();
-        dirty=true;
+        CommitEdit();
         RefreshTracks();
         foreach(Choice item in clips.Items)
             if(item.Item.Id==selected) { clips.SelectedItem=item; break; }

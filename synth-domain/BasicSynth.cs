@@ -49,6 +49,11 @@ namespace Dtm.SynthDomain {
         // Returns false without mutation when already held or all voices (including released tails) are occupied.
         // Velocity zero is deliberately invalid here. MIDI callers translate note-on velocity zero to NoteOff.
         public bool NoteOn(int pitch,int velocity,int channel=0) {
+            return NoteOn(pitch,velocity,channel,1.0);
+        }
+
+        public bool NoteOn(int pitch,int velocity,int channel,double gain) {
+            if(!(gain>=0 && gain<=2)) throw new ArgumentOutOfRangeException("gain");
             CheckPitch(pitch); CheckChannel(channel);
             if(velocity<1 || velocity>127) throw new ArgumentOutOfRangeException("velocity");
             double freq=Frequency(pitch);
@@ -61,7 +66,7 @@ namespace Dtm.SynthDomain {
             if(free==null) return false;
             free.Active=true; free.Releasing=false; free.Pitch=pitch; free.Channel=channel;
             free.Age=0; free.RemainingRelease=0; free.Phase=0; free.PhaseStep=freq/SampleRate;
-            free.Level=0; free.ReleaseLevel=0; free.Velocity=velocity/127.0;
+            free.Level=0; free.ReleaseLevel=0; free.Velocity=velocity/127.0*gain;
             return true;
         }
         public bool NoteOff(int pitch,int channel=0) {

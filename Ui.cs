@@ -394,6 +394,9 @@ sealed class Fader : Control, IAnimated {
 
 // Timeline ruler and playhead. Click or drag to seek; Left/Right move 0.1 s (Shift 1 s).
 sealed class Scrubber : Control {
+#if M15
+    internal Action<Graphics,Rectangle> MusicalRuler;
+#endif
     int value, maximum=1;
     public int LeftInset=Lanes.Header, RightInset=Theme.Gap;
     public event EventHandler Scroll;
@@ -441,6 +444,11 @@ sealed class Scrubber : Control {
         var a=Area;
         using(var brush=new SolidBrush(Theme.Lane)) g.FillRectangle(brush,a.X,6,a.Width,Height-6);
         using(var pen=new Pen(Theme.Stroke)) g.DrawLine(pen,a.X,Height-1,a.Right,Height-1);
+#if M15
+        if(MusicalRuler!=null) MusicalRuler(g,a);
+        else
+#endif
+        {
         double seconds=maximum/48000.0;
         double[] steps={0.1,0.25,0.5,1,2,5,10,15,30,60,120,300};
         double step=steps[steps.Length-1];
@@ -456,6 +464,7 @@ sealed class Scrubber : Control {
                 string label=step<1 ? String.Format("{0}:{1:00.0}",(int)(t/60),t%60) : String.Format("{0}:{1:00}",(int)(t/60),(int)Math.Round(t)%60);
                 if(x+34<=a.Right) Theme.Label(g,label,Theme.MonoSmall,new Rectangle((int)x+3,6,70,16),Theme.TextDim,TextFormatFlags.Left);
             }
+        }
         }
         float px=a.X+(float)(value/(double)maximum*a.Width);
         g.SmoothingMode=SmoothingMode.AntiAlias;

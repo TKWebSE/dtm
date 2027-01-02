@@ -55,7 +55,7 @@ sealed class Blocks : ISampleProvider {
     }
     public void Publish(Mix mix) {
         if(mix.Count!=trackCount) throw new InvalidOperationException("Track count changed");
-        bool solo=false;
+        bool solo=arrangement.MidiSolo;
         foreach(var track in mix) {
             if(track.Gain is <0 or >200 || track.Pan is <-100 or >100)
                 throw new InvalidDataException("Invalid mixer level");
@@ -68,7 +68,7 @@ sealed class Blocks : ISampleProvider {
             snapshot.Add(new Lane(
                 scale*Math.Min(100,100-t.Pan),scale*Math.Min(100,100+t.Pan)));
         }
-        Volatile.Write(ref mixer,new MixerState(snapshot.MoveToImmutable(),solo));
+        Volatile.Write(ref mixer,new MixerState(snapshot.MoveToImmutable(),solo && !arrangement.MidiSolo));
     }
     public void Seek(int frame) {
         long generation=unchecked((Volatile.Read(ref request)>>32)+1);

@@ -95,6 +95,7 @@ static class IntegrationChecks {
             string saved=Path.Combine(dir,"edit.dtm2");
             ui.PickProjectPath=()=>saved;
             ui.Show();
+            if(!ui.SideOpen) ui.ToggleSide();
             Application.DoEvents();
             var panel=ui.Command("位置で分割").Parent;
             void Click(string label) {

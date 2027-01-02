@@ -85,6 +85,11 @@ sealed partial class Studio : Form {
         AddCard(trackCard);
 #if M15
         SetupEditor(bar);
+        SetupArrangement(center);
+        sideShown=sideTarget=0;
+        side.Visible=cards.Visible=false;
+        side.Width=0;
+        add.Primary=false;
 #endif
         AddCard(projectCard);
         bar.ControlAdded+=(o,e)=>LayoutHeader();
@@ -170,7 +175,7 @@ sealed partial class Studio : Form {
         Theme.Glass(e.Graphics,r,Theme.Card,10);
         GlassButton.Draw(e.Graphics,Glyph.Plus,new Rectangle(r.X+r.Width/2-9,r.Y+22,18,18),Theme.Accent);
         Theme.Label(e.Graphics,"トラックがありません",Theme.Bold,new Rectangle(r.X,r.Y+50,r.Width,24),Theme.Text,TextFormatFlags.HorizontalCenter);
-        Theme.Label(e.Graphics,"「＋ WAV」で 48 kHz・16 bit PCM の WAV を追加するか、プロジェクトを開きます。",Theme.Small,
+        Theme.Label(e.Graphics,"MIDI または WAV を追加するか、プロジェクトを開きます。",Theme.Small,
             new Rectangle(r.X+16,r.Y+80,r.Width-32,40),Theme.TextDim,TextFormatFlags.HorizontalCenter|TextFormatFlags.WordBreak);
     }
     void FitRows() {
@@ -236,6 +241,7 @@ sealed partial class Studio : Form {
 #if M15
         model=null;
         RebuildModel();
+        ResetHistory();
 #endif
         RefreshTracks();
     }
@@ -252,6 +258,7 @@ sealed partial class Studio : Form {
         Stop();
         mix=loaded.Mix; model=loaded.Model; file=model.NeedsNewFile ? null : path;
         frame=0; dirty=false; fault=null;
+        ResetHistory();
         RefreshTracks();
     }
 #endif
@@ -279,6 +286,7 @@ sealed partial class Studio : Form {
             mix=next; dirty=true;
 #if M15
             RebuildModel();
+            CommitEdit();
 #endif
             RefreshTracks();
         }
@@ -287,6 +295,9 @@ sealed partial class Studio : Form {
     internal Func<string> PickProjectPath;
 #endif
     internal bool Save(bool export,bool choose) {
+#if M15
+        if(Locked) return false;
+#endif
         if(!export && !choose && !dirty && file!=null && File.Exists(file)) return true;
         Stop();
         string path=file;
@@ -377,7 +388,7 @@ sealed partial class Studio : Form {
     internal void Jump(int target) {
 #if M15
         if(player.Running) {
-            player.Seek(target);
+            player.Seek(Math.Min(mix.Frames,target));
             UpdateTime();
             return;
         }
@@ -420,9 +431,12 @@ sealed partial class Studio : Form {
         UpdateActions();
         Text=(Arranged?Theme.AppName+"   /   クリップ配置・DTM2保存対応   /   ":Theme.AppName+"   /   ")+(fault ?? player.Status)+(player.Pending?"   シーク待機中":"");
 #endif
-        int length=Math.Max(1,mix.Frames);
+        int length=seek.Maximum;
         double at=seek.Value/(double)length;
         bool solo=mix.Exists(t=>t.Solo);
+#if M15
+        solo|=mix.Plan!=null && mix.Plan.MidiSolo;
+#endif
         foreach(Control c in lanes.Controls) {
             var row=c as TrackRow;
             if(row==null) continue;
@@ -439,8 +453,20 @@ sealed partial class Studio : Form {
     void UpdateInfo() {
         int bytes=0;
         foreach(var t in mix) bytes+=t.Audio.Length;
+        int totalTracks=mix.Count;
+#if M15
+        if(model!=null) totalTracks+=model.Midi.Tracks.Length;
+#endif
         projectInfo.Text=String.Format("{0}\n{1} トラック  ·  {2}  ·  {3:F1} / 64 MiB\n48 kHz  ·  16 bit PCM  ·  ステレオ出力",
-            Path.GetFileName(file)??"新規プロジェクト",mix.Count,Theme.Clock(mix.Frames),bytes/1048576.0);
+            Path.GetFileName(file)??"新規プロジェクト",totalTracks,Theme.Clock(mix.Frames),bytes/1048576.0);
+#if M15
+        if(model!=null && selectedTrack!=0) {
+            foreach(var t in model.Midi.Tracks) if(t.Id==selectedTrack) {
+                trackInfo.Text=t.Name+"   Ch "+(t.Channel+1)+"\n共有内蔵音源（打楽器の区別なし）\n音量 "+t.Gain+"%";
+                return;
+            }
+        }
+#endif
         if(pick>=0 && pick<mix.Count) {
             var t=mix[pick];
             trackInfo.Text=String.Format("{0}\n{1}  ·  {2}\n音量 {3}%  ·  パン {4}{5}{6}",t.Name,t.Channels==1?"モノ":"ステレオ",
@@ -448,6 +474,9 @@ sealed partial class Studio : Form {
         } else trackInfo.Text="トラック名か波形をクリックすると、ここに詳細が出ます。";
     }
     void SelectTrack(int index) {
+#if M15
+        SelectMidi(0,0);
+#endif
         pick=index;
         foreach(Control c in lanes.Controls) { var row=c as TrackRow; if(row!=null) row.Selected=row.Index==index; }
         UpdateInfo();
@@ -457,10 +486,14 @@ sealed partial class Studio : Form {
     void RefreshTracks() {
 #if M15
         RefreshChoices();
+        if(committed==null) ResetHistory();
 #endif
         lanes.SuspendLayout();
         while(lanes.Controls.Count>0) lanes.Controls[0].Dispose();
         int length=mix.Frames;
+#if M15
+        length=ArrangementLength(length);
+#endif
         seek.Maximum=Math.Max(1,length);
         frame=Math.Min(frame,length);
         if(pick>=mix.Count) pick=mix.Count-1;
@@ -470,10 +503,17 @@ sealed partial class Studio : Form {
             var row=new TrackRow(t,index);
             row.Length=Math.Max(1,length);
             var gain=row.Gain; var pan=row.Pan; var mute=row.MuteToggle; var solo=row.SoloToggle;
+#if M15
+            WatchGain(gain,v=>{ t.Gain=v; CommitEdit(); Changed(); });
+            mute.CheckedChanged+=(o,e)=>{ if(!Locked) { t.Mute=mute.Checked; CommitEdit(); Changed(); row.Invalidate(); } };
+            solo.CheckedChanged+=(o,e)=>{ if(!Locked) { t.Solo=solo.Checked; CommitEdit(); Changed(); } };
+            pan.ValueChanged+=(o,e)=>{ if(!Locked) { t.Pan=pan.Value; Changed(); } };
+#else
             gain.ValueChanged+=(o,e)=>{t.Gain=gain.Value; Changed();};
             pan.ValueChanged+=(o,e)=>{t.Pan=pan.Value; Changed();};
             mute.CheckedChanged+=(o,e)=>{t.Mute=mute.Checked; Changed(); row.Invalidate();};
             solo.CheckedChanged+=(o,e)=>{t.Solo=solo.Checked; Changed();};
+#endif
 #if M15
             Peaks(t,length,row.Peaks);
 #else
@@ -497,15 +537,23 @@ sealed partial class Studio : Form {
                 Stop(); mix.Remove(t); dirty=true;
 #if M15
                 RebuildModel();
+                CommitEdit();
 #endif
                 RefreshTracks();
             });
 #if M15
             row.Remove.Enabled=!Arranged;
 #endif
+#if M15
+            row.Selected=selectedTrack==0 && index==pick;
+#else
             row.Selected=index==pick;
+#endif
             lanes.Controls.Add(row);
         }
+#if M15
+        BuildMidiRows();
+#endif
         lanes.ResumeLayout();
         FitRows();
         FitCards();
@@ -513,6 +561,7 @@ sealed partial class Studio : Form {
     }
     protected override bool ProcessCmdKey(ref Message msg,Keys key) {
 #if M15
+        if((key==Keys.Escape || key==(Keys.Control|Keys.Z)) && CancelMidiDrag()) return true;
         if((key==(Keys.Control|Keys.Z) || key==(Keys.Control|Keys.Y)) && !ClipKeys)
             return base.ProcessCmdKey(ref msg,key);
         if(key==(Keys.Control|Keys.Z) || key==(Keys.Control|Keys.Y)) {
@@ -521,7 +570,7 @@ sealed partial class Studio : Form {
         }
         if(ActiveControl is ComboBox && key==Keys.Space) return base.ProcessCmdKey(ref msg,key);
 #endif
-        if(key==Keys.Space && !(ActiveControl is ButtonBase) && !(ActiveControl is NumericUpDown)) { Safe(Toggle); return true; }
+        if(key==Keys.Space && !(ActiveControl is TextBoxBase) && !(ActiveControl is ButtonBase) && !(ActiveControl is NumericUpDown)) { Safe(Toggle); return true; }
         if(key==(Keys.Control|Keys.S)) { Safe(()=>Save(false,false)); return true; }
         if(key==(Keys.Control|Keys.I)) { ToggleSide(); return true; }
         if(key==(Keys.Control|Keys.Home)) { Safe(()=>Jump(0)); return true; }

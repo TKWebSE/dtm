@@ -273,6 +273,7 @@ static class Checks {
             StorageChecks.Run();
             V3Checks.Run();
             MidiPlaybackChecks.Run();
+            ArrangementChecks.Run();
             Buffered();
             ConcurrentSeeks();
             Load();
