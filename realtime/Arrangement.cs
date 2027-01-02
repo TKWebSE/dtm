@@ -12,6 +12,8 @@ sealed partial class Studio {
         TextAlign=ContentAlignment.MiddleLeft,UseMnemonic=false,AutoEllipsis=true };
     readonly FlowLayoutPanel arrangementBar=new(){Dock=DockStyle.Top,Height=44,
         BackColor=Theme.BaseTop,Padding=new Padding(8,2,0,0),WrapContents=false};
+    TempoMap cachedTempo;
+    TempoPoint[] cachedPoints;
     int BarTicks=>model.Meter.TicksPerBar(model.Tempo.Ppq);
     int BeatTicks=>BarTicks/model.Meter.Numerator;
     long FrameAt(long tick)=>model.Tempo.TickToFrame((int)Math.Clamp(tick,0,int.MaxValue));
@@ -65,13 +67,21 @@ sealed partial class Studio {
         backEdit.Enabled=undo.Enabled; nextEdit.Enabled=redo.Enabled;
         midiImport.Enabled=edit; midiClear.Enabled=edit && count>0;
         int tick=model.Tempo.FrameToTick(seek.Value);
-        var points=model.Tempo.GetPoints();
-        var point=points.Last(t=>t.Tick<=tick);
+        if(cachedTempo!=model.Tempo) {
+            cachedTempo=model.Tempo;
+            cachedPoints=cachedTempo.GetPoints();
+        }
+        int lo=0,hi=cachedPoints.Length;
+        while(lo+1<hi) {
+            int mid=(lo+hi)/2;
+            if(cachedPoints[mid].Tick<=tick) lo=mid; else hi=mid;
+        }
+        var point=cachedPoints[lo];
         string info=Locked ? "停止してから編集してください" :
             count==16 ? "MIDI は16本まで" : "共有音源 · 64音";
         measure.Text=$"{tick/BarTicks+1}:{tick%BarTicks/BeatTicks+1}   {60000000.0/point.MicrosecondsPerQuarter:0.##} BPM   "+
             $"{model.Meter.Numerator}/{model.Meter.Denominator}    {info}    {Path.GetFileName(file)??"新規"}";
-        if(Locked) status.Text="  停止してから編集してください  | "+status.Text;
+        if(Locked && !status.Text.StartsWith("  停止して")) status.Text="  停止してから編集してください  | "+status.Text;
         foreach(Control c in lanes.Controls) {
             if(c is MidiRow row) row.Sync(edit);
             if(c is TrackRow audio) {
@@ -106,7 +116,9 @@ sealed partial class Studio {
         if(Locked) return;
         var data=model.Midi;
         int track=data.Next.Track,clip=data.Next.Clip;
-        var next=data.AddTrack("MIDI "+track).AddClip(track,SnapTick(frame),4L*BarTicks);
+        int start=SnapTick(frame);
+        if(FrameAt(start+4L*BarTicks)>UiLimit) throw new InvalidDataException("時間上限を超えます。");
+        var next=data.AddTrack("MIDI "+track).AddClip(track,start,4L*BarTicks);
         ChangeMidi(next,track,clip);
         var row=lanes.Controls.OfType<MidiRow>().Last();
         lanes.ScrollControlIntoView(row);

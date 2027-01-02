@@ -15,7 +15,7 @@ sealed partial class Studio {
         midiImport=ButtonFor(strip,"MIDI 読込",ImportMidi);
         midiClear=ButtonFor(strip,"MIDI 削除",()=>{
             if(Locked || model.Midi.Tracks.IsEmpty) return;
-            if(MessageBox.Show(this,"MIDI ノートをすべて削除しますか？ 元に戻す操作が可能です。",Theme.AppName,
+            if(MessageBox.Show(this,"MIDI トラック、クリップ、ノートをすべて削除しますか？ 元に戻す操作が可能です。",Theme.AppName,
                 MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
                 SetMidi(model.Tempo,Array.Empty<Note>(),model.Meter,model.SkippedMetaEvents);
         });
@@ -41,7 +41,7 @@ sealed partial class Studio {
         var smf=SmfReader.Read(bytes);
         var notes=smf.GetNotes();
         if(notes.Length==0) throw new InvalidDataException("ノートがありません。");
-        if(!model.Midi.Tracks.IsEmpty && MessageBox.Show(this,"現在のMIDIノートとテンポを置換しますか？ 元に戻す操作が可能です。",
+        if(!model.Midi.Tracks.IsEmpty && MessageBox.Show(this,"現在のMIDIトラック、クリップ、ノートとテンポを置換しますか？ 元に戻す操作が可能です。",
             Theme.AppName,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes) return;
         SetMidi(smf.Tempo,notes,smf.Meter,smf.SkippedMetaEvents);
     }

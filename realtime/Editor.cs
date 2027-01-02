@@ -24,6 +24,7 @@ sealed partial class Studio {
         UpdateArrangement();
         foreach(Control b in actions.Controls)
             if(b.Text=="＋ WAV") b.Enabled=!Locked && !Arranged;
+            else if(b.Text is "新規" or "開く" or "保存" or "別名保存" or "WAV 出力") b.Enabled=!Locked;
     }
     void SetupEditor(FlowLayoutPanel bar) {
         actions=bar;
@@ -66,6 +67,9 @@ sealed partial class Studio {
         clips.SelectedIndex=0;
         Jump(3*48000);
         Edit("split");
+        var data=model.Midi.AddTrack("MIDI 1").AddClip(1,0,BarTicks*4);
+        for(int i=0;i<8;i++) data=data.AddNote(1,i*BarTicks/2,BarTicks/4,69,80);
+        ChangeMidi(data,1,1);
     }
     void RequirePlain() {
         if(Locked) throw new InvalidOperationException("停止してから編集してください");

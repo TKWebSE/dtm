@@ -295,6 +295,9 @@ sealed partial class Studio : Form {
     internal Func<string> PickProjectPath;
 #endif
     internal bool Save(bool export,bool choose) {
+#if M15
+        if(Locked) return false;
+#endif
         if(!export && !choose && !dirty && file!=null && File.Exists(file)) return true;
         Stop();
         string path=file;
@@ -385,7 +388,7 @@ sealed partial class Studio : Form {
     internal void Jump(int target) {
 #if M15
         if(player.Running) {
-            player.Seek(target);
+            player.Seek(Math.Min(mix.Frames,target));
             UpdateTime();
             return;
         }
@@ -452,6 +455,14 @@ sealed partial class Studio : Form {
         foreach(var t in mix) bytes+=t.Audio.Length;
         projectInfo.Text=String.Format("{0}\n{1} トラック  ·  {2}  ·  {3:F1} / 64 MiB\n48 kHz  ·  16 bit PCM  ·  ステレオ出力",
             Path.GetFileName(file)??"新規プロジェクト",mix.Count,Theme.Clock(mix.Frames),bytes/1048576.0);
+#if M15
+        if(model!=null && selectedTrack!=0) {
+            foreach(var t in model.Midi.Tracks) if(t.Id==selectedTrack) {
+                trackInfo.Text=t.Name+"   Ch "+(t.Channel+1)+"\n共有内蔵音源（打楽器の区別なし）\n音量 "+t.Gain+"%";
+                return;
+            }
+        }
+#endif
         if(pick>=0 && pick<mix.Count) {
             var t=mix[pick];
             trackInfo.Text=String.Format("{0}\n{1}  ·  {2}\n音量 {3}%  ·  パン {4}{5}{6}",t.Name,t.Channels==1?"モノ":"ステレオ",
@@ -529,7 +540,11 @@ sealed partial class Studio : Form {
 #if M15
             row.Remove.Enabled=!Arranged;
 #endif
+#if M15
+            row.Selected=selectedTrack==0 && index==pick;
+#else
             row.Selected=index==pick;
+#endif
             lanes.Controls.Add(row);
         }
 #if M15

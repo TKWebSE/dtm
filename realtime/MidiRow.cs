@@ -68,7 +68,7 @@ sealed partial class Studio {
             if(!edit) CancelDrag();
             Invalidate();
         }
-        int WidthOfLane=>Math.Max(1,Width-Lanes.Header);
+        int WidthOfLane=>Math.Max(1,Width-Lanes.Header-Theme.Gap);
         int X(long frame)=>Lanes.Header+(int)(WidthOfLane*(Math.Min(frame,ui.seek.Maximum)/(double)ui.seek.Maximum));
         long Frame(int x)=>(long)Math.Round(Math.Max(0,x-Lanes.Header)*(double)ui.seek.Maximum/WidthOfLane);
         Rectangle BoundsOf(MidiClipRow c) {
@@ -136,11 +136,11 @@ sealed partial class Studio {
             if(!Capture) CancelDrag();
         }
         protected override void OnMouseUp(MouseEventArgs e) {
+            base.OnMouseUp(e);
             if(e.Button==MouseButtons.Left && drag.Id!=0) {
                 var c=preview; CancelDrag();
                 ui.Safe(()=>ui.PlaceMidi(c.Id,c.Start,c.Length));
             }
-            base.OnMouseUp(e);
         }
     }
 }

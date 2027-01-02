@@ -30,6 +30,10 @@ jobs:
           $png = "$PWD\out\sonaris-ui.png"
           $p = Start-Process .\realtime\bin\Release\net10.0-windows\DTM15.exe -ArgumentList '--snapshot',"`"$png`"" -PassThru
           if (!$p.WaitForExit(30000) -or $p.ExitCode -ne 0 -or !(Test-Path $png)) { throw 'Snapshot failed' }
+          $encoded = [Convert]::ToBase64String([IO.File]::ReadAllBytes($png))
+          for ($i=0; $i -lt $encoded.Length; $i+=6000) {
+            Write-Host ('ARRANGEMENT_PNG ' + $encoded.Substring($i,[Math]::Min(6000,$encoded.Length-$i)))
+          }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sonaris-ui

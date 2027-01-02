@@ -70,6 +70,31 @@ static class ArrangementChecks {
             Check(m.Clips[^1].Length==15360 && m.Clips[^1].Id==ui.MidiSelection,"four bars selected");
             Check(Row().Width>500 && Row().Height>=80,"visible lane");
         }
+        // Dispatch the actual lane mouse handlers, including capture/cancel.
+        void Drag(bool cancel,bool edge) {
+            var lane=Row();
+            int start=edge ? lane.Width-Theme.Gap-3 : Lanes.Header+20;
+            int end=edge ? start-80 : start+80;
+            void Send(string name,int x) {
+                var method=typeof(Studio.MidiRow).GetMethod(name,
+                    System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+                method.Invoke(lane,new object[]{new MouseEventArgs(MouseButtons.Left,1,x,48,0)});
+            }
+            Send("OnMouseDown",start);
+            Send("OnMouseMove",(start+end)/2);
+            Send("OnMouseMove",end);
+            if(cancel) lane.CancelDrag();
+            Send("OnMouseUp",end);
+        }
+        int priorDepth=ui.UndoDepth;
+        Drag(true,false);
+        Check(ui.UndoDepth==priorDepth,"cancel drag");
+        Drag(false,true);
+        Check(ui.UndoDepth==priorDepth+1 && ui.ProjectState.Midi.Clips[0].Length<15360,"single resize");
+        Press("Undo");
+        Drag(false,false);
+        Check(ui.UndoDepth==priorDepth+1 && ui.ProjectState.Midi.Clips[0].Start>0,"single move");
+        Press("Undo");
         var clip=ui.MidiSelection;
         ui.PlaceMidi(clip,240,960);
         Press("＋ 4小節");
@@ -125,6 +150,11 @@ static class ArrangementChecks {
         try {
             Row().Volume.Value=55;
             var wav=Wave(ui.mix);
+            string output=path+".wav";
+            try {
+                ui.PickExportPath=_=>output;
+                Check(ui.Save(true,true) && File.ReadAllBytes(output).SequenceEqual(wav),"export command");
+            } finally { File.Delete(output); }
             ui.PickProjectPath=()=>path;
             Check(ui.Save(false,true),"save");
             ui.OpenFile(path);
